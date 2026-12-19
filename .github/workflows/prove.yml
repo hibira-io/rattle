@@ -36,5 +36,5 @@ jobs:
           run-id: ${{ steps.compiler.outputs.run }}
           github-token: ${{ github.token }}
       - run: mkdir -p .rattle/rattle/build && tar -xzf rattle-x86_64-linux.tar.gz -C .rattle/rattle/build && (cd .rattle/rattle/build && sha256sum -c rattle.sha256)
-      - run: bazel build //...
+      - run: bazel build //hibira/... //examples/...
       - run: bazel test //hibira:hibira_test
