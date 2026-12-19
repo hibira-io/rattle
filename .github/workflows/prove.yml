@@ -1,0 +1,40 @@
+name: prove
+# Compiles and proves the crate with the Rattle compiler that the `rattle`
+# workflow built, in the run named in COMPILER_RUN.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  prove:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      GIT_LFS_SKIP_SMUDGE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Add swap
+        run: |
+          sudo swapoff -a || true
+          sudo fallocate -l 16G /mnt/swapfile && sudo chmod 600 /mnt/swapfile
+          sudo mkswap /mnt/swapfile && sudo swapon /mnt/swapfile
+      - name: Check out Rattle
+        run: |
+          git init -q .rattle && git -C .rattle remote add origin https://github.com/anthropics/rattle
+          git -C .rattle fetch -q --depth 1 origin "$(cat RATTLE_COMMIT)" && git -C .rattle checkout -q --detach FETCH_HEAD
+      - id: compiler
+        run: echo "run=$(cat COMPILER_RUN)" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: compiler
+          run-id: ${{ steps.compiler.outputs.run }}
+          github-token: ${{ github.token }}
+      - run: mkdir -p .rattle/rattle/build && tar -xzf rattle-x86_64-linux.tar.gz -C .rattle/rattle/build && (cd .rattle/rattle/build && sha256sum -c rattle.sha256)
+      - run: bazel build //...
+      - run: bazel test //hibira:hibira_test

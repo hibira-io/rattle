@@ -1,11 +1,11 @@
 name: rattle
-# Builds the Rattle compiler on GitHub's runners, then compiles and proves
-# this crate with it. The bootstrap needs about 32 GiB, so each job adds swap.
+# Builds the Rattle compiler on GitHub's runners, as the artifact `compiler`.
+# Put the run's ID in COMPILER_RUN, and the prove workflow uses it. The bootstrap needs about 32 GiB, so each job adds swap.
 on:
   workflow_dispatch:
   push:
-    branches: [claude/project-thread-gelqcg]
-    paths: [.github/workflows/rattle.yml, tools/bootstrap-stage.sh, RATTLE_COMMIT]
+    branches: [main]
+    paths: [RATTLE_COMMIT]
 
 permissions:
   contents: read
@@ -79,18 +79,3 @@ jobs:
         run: tar -C .rattle/rattle/build -czf rattle-x86_64-linux.tar.gz rattle rattle.sha256
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with: { name: compiler, path: rattle-x86_64-linux.tar.gz, retention-days: 30 }
-
-  prove:
-    needs: stage3
-    runs-on: ubuntu-latest
-    timeout-minutes: 355
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - *room
-      - *checkout
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with: { name: compiler }
-      - run: mkdir -p .rattle/rattle/build && tar -xzf rattle-x86_64-linux.tar.gz -C .rattle/rattle/build
-      - run: bazel version
-      - run: bazel build //...
-      - run: bazel test //hibira:hibira_test
