@@ -1,0 +1,121 @@
+-- SHA-256 (FIPS 180-4) over lists of bytes, each a number below 256.
+--
+-- DRAFT: not yet checked by AnTT. It moves into hibira/specs/ with the
+-- functional contract of `sha256::digest`, once the proofs check.
+
+from Prim.Native.Nat use bit_and, bit_or, bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
+from native.List use drop, get_or, length, replicate, take
+from std.List use List, [], foldl, ◌++◌, ◌∷◌
+
+abbrev pub add32 : ℕ → ℕ → ℕ
+add32 x y = (x + y) % 2 ^ 32
+
+abbrev pub rotr32 : ℕ → ℕ → ℕ
+rotr32 x n = bit_or (x / 2 ^ n) ((x * 2 ^ (32 - n)) % 2 ^ 32)
+
+abbrev pub not32 : ℕ → ℕ
+not32 x = 2 ^ 32 - 1 - x
+
+-- Section 4.1.2.
+abbrev pub ch : ℕ → ℕ → ℕ → ℕ
+ch x y z = bit_xor (bit_and x y) (bit_and (not32 x) z)
+
+abbrev pub maj : ℕ → ℕ → ℕ → ℕ
+maj x y z = bit_xor (bit_xor (bit_and x y) (bit_and x z)) (bit_and y z)
+
+abbrev pub big_sigma0 : ℕ → ℕ
+big_sigma0 x = bit_xor (bit_xor (rotr32 x 2) (rotr32 x 13)) (rotr32 x 22)
+
+abbrev pub big_sigma1 : ℕ → ℕ
+big_sigma1 x = bit_xor (bit_xor (rotr32 x 6) (rotr32 x 11)) (rotr32 x 25)
+
+abbrev pub small_sigma0 : ℕ → ℕ
+small_sigma0 x = bit_xor (bit_xor (rotr32 x 7) (rotr32 x 18)) (x / 2 ^ 3)
+
+abbrev pub small_sigma1 : ℕ → ℕ
+small_sigma1 x = bit_xor (bit_xor (rotr32 x 17) (rotr32 x 19)) (x / 2 ^ 10)
+
+-- Section 4.2.2, in order.
+abbrev pub constants : List ℕ
+constants = [
+  1116352408, 1899447441, 3049323471, 3921009573, 961987163, 1508970993, 2453635748, 2870763221,
+  3624381080, 310598401, 607225278, 1426881987, 1925078388, 2162078206, 2614888103, 3248222580,
+  3835390401, 4022224774, 264347078, 604807628, 770255983, 1249150122, 1555081692, 1996064986,
+  2554220882, 2821834349, 2952996808, 3210313671, 3336571891, 3584528711, 113926993, 338241895,
+  666307205, 773529912, 1294757372, 1396182291, 1695183700, 1986661051, 2177026350, 2456956037,
+  2730485921, 2820302411, 3259730800, 3345764771, 3516065817, 3600352804, 4094571909, 275423344,
+  430227734, 506948616, 659060556, 883997877, 958139571, 1322822218, 1537002063, 1747873779,
+  1955562222, 2024104815, 2227730452, 2361852424, 2428436474, 2756734187, 3204031479, 3329325298 ]
+
+-- Section 5.3.3.
+abbrev pub initial : List ℕ
+initial = [ 1779033703, 3144134277, 1013904242, 2773480762, 1359893119, 2600822924, 528734635,
+  1541459225 ]
+
+abbrev pub word : List ℕ → ℕ → ℕ
+word xs i = get_or xs i 0
+
+-- Big-endian words from bytes, and back.
+abbrev pub be32 : List ℕ → ℕ → ℕ
+be32 bytes i =
+  word bytes (4 * i) * 2 ^ 24 + word bytes (4 * i + 1) * 2 ^ 16 + word bytes (4 * i + 2) * 2 ^ 8
+    + word bytes (4 * i + 3)
+
+abbrev pub bytes_of : ℕ → ℕ → List ℕ
+bytes_of zero x = []
+bytes_of (suc n) x = bytes_of n (x / 256) ++ [ x % 256 ]
+
+-- Section 5.1.1: a 1 bit, zeros, and the length in bits as 64 bits.
+abbrev pub padded : List ℕ → List ℕ
+padded m =
+  m ++ [ 128 ] ++ replicate ((119 - length m % 64) % 64) 0 ++ bytes_of 8 ((8 * length m) % 2 ^ 64)
+
+abbrev pub map_index : ℕ → (ℕ → ℕ) → List ℕ
+map_index zero f = []
+map_index (suc n) f = map_index n f ++ [ f n ]
+
+-- Section 6.2.2, step 1: the schedule, from `n` words onward.
+abbrev pub schedule_from : ℕ → List ℕ → List ℕ
+schedule_from zero w = w
+schedule_from (suc k) w =
+  let i = length w in
+  schedule_from k (w ++ [ add32 (add32 (add32 (small_sigma1 (word w (i - 2))) (word w (i - 7)))
+    (small_sigma0 (word w (i - 15)))) (word w (i - 16)) ])
+
+abbrev pub schedule : List ℕ → List ℕ
+schedule block = schedule_from 48 (map_index 16 (be32 block))
+
+-- Steps 2 to 4: one round on the eight working variables, a to h, at index i.
+abbrev pub round_at : List ℕ → List ℕ → ℕ → List ℕ
+round_at w v i =
+  let t1 = add32 (add32 (add32 (add32 (word v 7) (big_sigma1 (word v 4)))
+    (ch (word v 4) (word v 5) (word v 6))) (word constants i)) (word w i) in
+  let t2 = add32 (big_sigma0 (word v 0)) (maj (word v 0) (word v 1) (word v 2)) in
+  [ add32 t1 t2, word v 0, word v 1, word v 2, add32 (word v 3) t1, word v 4, word v 5, word v 6 ]
+
+abbrev pub rounds : ℕ → List ℕ → List ℕ → List ℕ
+rounds zero w v = v
+rounds (suc n) w v = round_at w (rounds n w v) n
+
+-- One block into the hash value.
+abbrev pub compress : List ℕ → List ℕ → List ℕ
+compress h block =
+  let v = rounds 64 (schedule block) h in
+  map_index 8 (λ i. add32 (word h i) (word v i))
+
+-- `fuel` is at least the number of blocks.
+abbrev pub hash_blocks : ℕ → List ℕ → List ℕ → List ℕ
+hash_blocks zero h m = h
+hash_blocks (suc fuel) h m = cond_nil m h (hash_blocks fuel (compress h (take 64 m)) (drop 64 m))
+
+abbrev pub cond_nil : List ℕ → List ℕ → List ℕ → List ℕ
+cond_nil [] a b = a
+cond_nil (x ∷ xs) a b = b
+
+abbrev pub concat_words : List ℕ → List ℕ
+concat_words [] = []
+concat_words (x ∷ xs) = bytes_of 4 x ++ concat_words xs
+
+-- The digest: 32 bytes.
+unfoldable pub digest : List ℕ → List ℕ
+digest m = let p = padded m in concat_words (hash_blocks (length p) initial p)

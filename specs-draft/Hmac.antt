@@ -1,0 +1,21 @@
+-- HMAC-SHA256 (RFC 2104), over lists of bytes.
+--
+-- DRAFT: not yet checked by AnTT.
+
+from Prim.Native.Nat use bit_xor, ℕ, ◌-◌, ◌<◌
+from native.List use length, replicate
+from std.Bool use cond
+from native.Bool use ltb
+from std.List use List, map, ◌++◌
+use Sha256
+
+-- The key, hashed if longer than a block, then zero-filled to 64 bytes.
+abbrev pub block_key : List ℕ → List ℕ
+block_key key =
+  let short = cond (ltb 64 (length key)) (Sha256.digest key) key in
+  short ++ replicate (64 - length short) 0
+
+unfoldable pub hmac : List ℕ → List ℕ → List ℕ
+hmac key message =
+  let k = block_key key in
+  Sha256.digest (map (λ b. bit_xor b 92) k ++ Sha256.digest (map (λ b. bit_xor b 54) k ++ message))

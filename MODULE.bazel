@@ -1,0 +1,12 @@
+"""Hibira for Rattle."""
+
+module(name = "hibira_rattle")
+
+bazel_dep(name = "rattle")
+
+# Rattle has no package registry yet, so tools/setup.sh checks out the
+# commit in RATTLE_COMMIT into .rattle/ and puts its compiler there.
+local_path_override(
+    module_name = "rattle",
+    path = ".rattle/rattle",
+)

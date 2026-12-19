@@ -1,0 +1,10 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "auth_server",
+    o3 = True,
+    deps = [
+        "//hibira",
+        "@rattle//library/std",
+    ],
+)
