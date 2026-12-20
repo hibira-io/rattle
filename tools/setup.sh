@@ -29,4 +29,4 @@ elif [ ! -x .rattle/rattle/build/rattle ]; then
   curl -fsSL "$url" | tar -xz -C .rattle/rattle/build
   (cd .rattle/rattle/build && sha256sum -c rattle.sha256)
 fi
-echo "Rattle ${commit:0:12} is ready: run bazel build //..."
+echo "Rattle ${commit:0:12} is ready: bazel build //hibira/... //examples/... proves the crate."

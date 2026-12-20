@@ -15,8 +15,7 @@ the Rust-like language whose compiler proves programs down to the machine code.
 Everything runs on Rattle's standard library alone, with SHA-256, HMAC-SHA256,
 MD5, base64url and JSON written here. There is no network code and no foreign
 code. The sources are in Rattle's Rust dialect, so a Rattle build can prove the
-whole crate free of undefined behavior. This version is tested with an ordinary
-Rust toolchain; it hasn't been through a Rattle build yet.
+whole crate free of undefined behavior, and CI does that on every change.
 
 > Rattle is a research preview from Anthropic, and only targets x86-64 Linux.
 > Use this crate to try Rattle on a real protocol, and use the
@@ -36,7 +35,7 @@ Rattle has no package registry yet, so this repository pins a Rattle commit in
 ```sh
 tools/setup.sh               # check out Rattle and download its compiler
 tools/setup.sh --bootstrap   # or build the compiler (4 to 6 hours, 32 GiB)
-bazel build //...            # compile (and prove, once proofs land)
+bazel build //hibira/... //examples/...   # compile and prove
 bazel test //hibira:hibira_test
 ```
 
@@ -45,7 +44,7 @@ as `bazel`. To use the crate from your own Bazel module, depend on `rattle` the
 same way and add `//hibira` from this repository to your `deps`.
 
 `tools/rustc-check.sh` runs the tests with an ordinary Rust toolchain, since the
-sources are in Rattle's Rust dialect. This is what CI runs.
+sources are in Rattle's Rust dialect. It checks the answers in seconds.
 
 Set the app's credentials from the Hibira console:
 
@@ -126,22 +125,24 @@ HIBIRA_APP_ID=123 HIBIRA_KEY=... HIBIRA_SECRET=... bazel run //examples/auth_ser
 
 ## Proofs
 
-This version has known-answer tests and no Rattle proofs yet. The plan:
+Every change is compiled and proved by the `prove` workflow, with a compiler that
+the `rattle` workflow bootstraps on GitHub's runners. The functional contracts
+come next:
 
-| Part | Goal |
+| Part | Status |
 |---|---|
-| The whole crate | A Rattle build proves it free of undefined behavior |
-| `sha256::digest` | Returns `Sha256.digest` of `specs-draft/Sha256.antt`, which follows FIPS 180-4 |
-| `hmac::hmac_sha256` | Returns `Hmac.hmac` of `specs-draft/Hmac.antt` (RFC 2104) |
-| `hmac::verify` | `true` exactly when the tag is that HMAC |
-| `verify_webhook`, `waiting_room::verify` | `Some` only for a body or pass signed with the secret |
+| The whole crate | Proved free of undefined behavior by every build |
+| `sha256::digest` | Next: returns `Sha256.digest` of `specs-draft/Sha256.antt`, which follows FIPS 180-4 |
+| `hmac::hmac_sha256` | Next: returns `Hmac.hmac` of `specs-draft/Hmac.antt` (RFC 2104) |
+| `hmac::verify` | Next: `true` exactly when the tag is that HMAC |
+| `verify_webhook`, `waiting_room::verify` | Next: `Some` only for a body or pass signed with the secret |
 
 The specs in `specs-draft/` are checked against Python's `hashlib` and `hmac` on
 many lengths, but not yet by AnTT.
 
 ## 中文摘要
 
-這是 Hibira 的 Rattle 伺服器端套件。Rattle 是 Anthropic 的研究預覽語言，語法像 Rust，編譯器會一路證明到機器碼。套件包含：私人與 presence 頻道授權、pusher-js `signin()`、webhook 驗證、等候室通行證驗證、Live Chat 訪客 hash，以及 HTTP API 簽章。SHA-256、HMAC、MD5、base64url 和 JSON 都自己實作，沒有網路和外部程式碼。這一版用一般的 Rust 工具鏈測試，還沒經過 Rattle 編譯與證明；證明是之後的步驟。Rattle 目前只支援 x86-64 Linux，也沒有套件倉庫，正式環境請用 [Rust 套件](https://github.com/hibira-io/rust)。
+這是 Hibira 的 Rattle 伺服器端套件。Rattle 是 Anthropic 的研究預覽語言，語法像 Rust，編譯器會一路證明到機器碼。套件包含：私人與 presence 頻道授權、pusher-js `signin()`、webhook 驗證、等候室通行證驗證、Live Chat 訪客 hash，以及 HTTP API 簽章。SHA-256、HMAC、MD5、base64url 和 JSON 都自己實作，沒有網路和外部程式碼，CI 每次都用 Rattle 編譯並證明整個套件沒有未定義行為。SHA-256 和 HMAC 的功能正確性證明是下一步。Rattle 目前只支援 x86-64 Linux，也沒有套件倉庫，正式環境請用 [Rust 套件](https://github.com/hibira-io/rust)。
 
 ## License
 
