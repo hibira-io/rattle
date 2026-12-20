@@ -1,0 +1,6 @@
+/.rattle/
+/bazel-*
+/user.bazelrc
+/target/
+/tools/rustc-check/target/
+/tools/rustc-check/

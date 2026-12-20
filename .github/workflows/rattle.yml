@@ -1,0 +1,81 @@
+name: rattle
+# Builds the Rattle compiler on GitHub's runners, as the artifact `compiler`.
+# Put the run's ID in COMPILER_RUN, and the prove workflow uses it. The bootstrap needs about 32 GiB, so each job adds swap.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [RATTLE_COMMIT]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rattle-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GIT_LFS_SKIP_SMUDGE: "1"
+
+jobs:
+  stage1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &room
+        name: Make room and add swap
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo swapoff -a || true
+          sudo fallocate -l 24G /mnt/swapfile && sudo chmod 600 /mnt/swapfile
+          sudo mkswap /mnt/swapfile && sudo swapon /mnt/swapfile
+          free -g && df -h / /mnt && nproc
+      - &checkout
+        name: Check out Rattle
+        run: |
+          commit=$(cat RATTLE_COMMIT)
+          git init -q .rattle && git -C .rattle remote add origin https://github.com/anthropics/rattle
+          git -C .rattle fetch -q --depth 1 origin "$commit" && git -C .rattle checkout -q --detach FETCH_HEAD
+          (cd .rattle/antt && rustup show active-toolchain && rustup target add x86_64-unknown-linux-musl)
+      - run: tools/bootstrap-stage.sh 1
+      - &pack
+        name: Pack build/
+        run: tar -C .rattle/rattle -cf - build | zstd -T0 -3 -o build.tar.zst && ls -lh build.tar.zst
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: stage1, path: build.tar.zst, retention-days: 3, compression-level: 0 }
+
+  stage2:
+    needs: stage1
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - *room
+      - *checkout
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { name: stage1 }
+      - &unpack
+        name: Unpack build/
+        run: zstd -dc build.tar.zst | tar -C .rattle/rattle -xf - && rm build.tar.zst
+      - run: tools/bootstrap-stage.sh 2
+      - *pack
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: stage2, path: build.tar.zst, retention-days: 3, compression-level: 0 }
+
+  stage3:
+    needs: stage2
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - *room
+      - *checkout
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { name: stage2 }
+      - *unpack
+      - run: tools/bootstrap-stage.sh 3
+      - name: Pack the compiler
+        run: tar -C .rattle/rattle/build -czf rattle-x86_64-linux.tar.gz rattle rattle.sha256
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: compiler, path: rattle-x86_64-linux.tar.gz, retention-days: 30 }

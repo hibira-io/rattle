@@ -1,0 +1,19 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  answers:
+    # The sources are in Rattle's Rust dialect, which plain Rust compiles too,
+    # so the known-answer tests run here in seconds. The proofs need the
+    # Rattle toolchain (tools/setup.sh, then bazel build //...).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: tools/rustc-check.sh
